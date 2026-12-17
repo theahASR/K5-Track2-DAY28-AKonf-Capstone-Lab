@@ -1,0 +1,15 @@
+{
+  "seed": 28028,
+  "counts": {
+    "accounts": 200,
+    "orders": 2000,
+    "credit_requests": 300,
+    "documents": 40
+  },
+  "sha256": {
+    "accounts.jsonl": "598cdd862d21497b816fe4a6516e293b350da26669d30b8f106ec0de46ccc7de",
+    "credit_requests.jsonl": "f6ca1e7a0ac6911e926c403b18d5edd07acf8231e20d430a510b11a33f38900b",
+    "documents.jsonl": "433bd6a2fc9966e412e9d60bd051f73544fd2e8ab3e37f5a3cc2140922f4f31f",
+    "orders.jsonl": "8b1e9d3e10490c762d23f53e4f07e0b10c6b6a14e9b34bec74a5eee3dc5709ef"
+  }
+}

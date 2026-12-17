@@ -1,0 +1,26 @@
+CP3 verification — 2026-12-17
+
+STATUS: CORE PASSED; FULL CP3 PARTIAL.
+
+Implemented:
+- Delta Lake Bronze/Silver/Gold on MinIO S3; persistent source offsets, replay-safe event IDs, tombstone/delete handling.
+- 20 Silver SQL contract checks, failure report and quarantine. Failed contract returns HTTP 422 and cannot proceed to Gold/publish.
+- OpenLineage-style START/COMPLETE/FAIL records; MinIO Delta tables, latest manifest, and transactional Postgres serving publish.
+- Authenticated pipeline API at host 127.0.0.1:28116 with health, metrics, publication, account facts, region summary, tables and lineage endpoints.
+- Document ingestion to Bronze/Silver/contract and Qdrant embedding code via LiteLLM `embed` alias.
+- Two Airflow DAGs (CDC every minute; documents every 10 minutes); Airflow image built successfully.
+- Confirmed revenue is status confirmed+paid, excluding draft; definition in pipeline/docs/README.md.
+
+Verified:
+- `docker compose config --quiet`: PASS; pipeline image builds and service health is healthy.
+- `python scripts/verify.py`: 4/4 PASS (Compose config, pipeline health, pipeline authorization, Debezium connector health).
+- Pipeline unit tests: 4 passed; data generator tests: 3 passed.
+- Integration tests: `RUN_PIPELINE_INTEGRATION=1` + unittest discovery for test_pipeline_integration.py: 2/2 passed. Tests include no-duplicate Bronze replay, published facts, contract violation -> 422/quarantine, published version unchanged.
+- Live source snapshot ingested: Bronze 2,501 events; Silver 200 accounts / 2,000 orders / 300 requests. Contract 20/20 passed.
+- Gold has 200 account facts, 8 region summaries. serving.account_features has 200 rows, each tagged gold_version=3; `C-1001` amount/order/revenue values matched Gold.
+- Policy files ingested: Bronze documents 40 rows; Silver documents Delta table exists (version 2, 40 rows). Contract passes.
+
+Not complete:
+- Qdrant `docs` has not been embedded/populated; model files are absent from ./models and `.llm.env` provider key/model is blank. The 384-dimensional embedding and semantic search acceptance are NOT verified.
+- Airflow DAGs and Dockerfile are authored/buildable, but Airflow init/webserver/scheduler were not started or runtime-tested. Docker Desktop memory is ~7.65 GiB, lower than the 12 GiB recommended; starting more services risks OOM.
+- No fabricated embedding, Airflow, or dashboard evidence is claimed.

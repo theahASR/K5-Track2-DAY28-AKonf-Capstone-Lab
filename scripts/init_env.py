@@ -2,6 +2,7 @@
 """Create local-only environment files without overwriting existing secrets."""
 from __future__ import annotations
 
+import base64
 import os
 import secrets
 from pathlib import Path
@@ -18,6 +19,8 @@ SECRET_NAMES = (
     "LITELLM_DB_PASSWORD",
     "LANGFUSE_DB_PASSWORD",
     "AGENT_DB_PASSWORD",
+    "AIRFLOW_WEBSERVER_SECRET",
+    "AIRFLOW_ADMIN_PASSWORD",
     "MINIO_ROOT_PASSWORD",
     "QDRANT_API_KEY",
     "LITELLM_MASTER_KEY",
@@ -27,6 +30,7 @@ SECRET_NAMES = (
     "A2A_TOKEN",
     "ANALYST_PASSWORD",
     "VIEWER_PASSWORD",
+    "AIRFLOW_FERNET_KEY",
 )
 
 
@@ -46,7 +50,8 @@ def write_private(path: Path, content: str) -> None:
 
 def main() -> None:
     env = "# Generated locally by make init-env. Never commit this file.\n"
-    env += "\n".join(f"{name}={secrets.token_urlsafe(32)}" for name in SECRET_NAMES)
+    env += "\n".join(f"{name}={secrets.token_urlsafe(32)}" for name in SECRET_NAMES if name != "AIRFLOW_FERNET_KEY")
+    env += f"\nAIRFLOW_FERNET_KEY={base64.urlsafe_b64encode(secrets.token_bytes(32)).decode('ascii')}"
     env += "\nLANGFUSE_PUBLIC_KEY=\nLANGFUSE_SECRET_KEY=\n"
     write_private(ENV_FILE, env)
 

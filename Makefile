@@ -2,7 +2,7 @@ PYTHON ?= python
 .DEFAULT_GOAL := help
 COMPOSE ?= docker compose
 
-.PHONY: help init-env models up test verify stop status cp1-test
+.PHONY: help init-env models up test verify stop status cp1-test seed load-data register-cdc cp2-test cp3-test cp3-unit-test
 
 help:
 	@$(PYTHON) scripts/make_help.py
@@ -13,6 +13,9 @@ init-env:
 models:
 	@$(PYTHON) scripts/download_model.py
 
+airflow-up:
+	@$(COMPOSE) up -d airflow-init airflow-webserver airflow-scheduler
+
 up:
 	@$(PYTHON) scripts/up.py
 
@@ -20,7 +23,7 @@ cp1-test:
 	@$(PYTHON) tests/cp1_core.py
 
 seed:
-	@$(PYTHON) data/generate.py
+	@$(PYTHON) data/generate.py --out data/generated
 
 load-data: seed
 	@$(PYTHON) data/load.py
@@ -29,10 +32,16 @@ register-cdc:
 	@$(COMPOSE) run --rm register-cdc
 
 cp2-test:
-	@RUN_INTEGRATION=1 $(PYTHON) -m unittest discover -s tests -p 'test_cdc.py' -v
+	@$(PYTHON) -c "import os,subprocess; e=os.environ.copy(); e['RUN_INTEGRATION']='1'; raise SystemExit(subprocess.call([r'$(PYTHON)','-m','unittest','discover','-s','tests','-p','test_cdc.py','-v'],env=e))"
+
+cp3-unit-test:
+	@$(PYTHON) -m unittest discover -s tests -p 'test_pipeline_unit.py' -v
 
 verify:
-	@$(PYTHON) tests/verify.py
+	@$(PYTHON) scripts/verify.py
+
+cp3-test:
+	@$(PYTHON) -c "import os,subprocess; e=os.environ.copy(); e['RUN_PIPELINE_INTEGRATION']='1'; raise SystemExit(subprocess.call([r'$(PYTHON)','-m','unittest','discover','-s','tests','-p','test_pipeline_integration.py','-v'],env=e))"
 
 test: cp1-test
 	@$(PYTHON) -m unittest discover -s tests -p 'test_*.py' -v

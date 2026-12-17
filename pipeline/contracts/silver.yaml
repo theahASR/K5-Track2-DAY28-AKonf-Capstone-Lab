@@ -1,0 +1,53 @@
+version: "1.0"
+datasets:
+  accounts:
+    table: accounts
+    checks:
+      - name: accounts_not_empty
+        sql: SELECT COUNT(*) FROM accounts
+        expect: at_least_one
+      - name: account_id_unique
+        sql: SELECT COUNT(*) FROM (SELECT id FROM accounts GROUP BY id HAVING COUNT(*) > 1)
+      - name: account_id_nonempty
+        sql: SELECT COUNT(*) FROM accounts WHERE id IS NULL OR trim(id) = ''
+      - name: account_name_nonempty
+        sql: SELECT COUNT(*) FROM accounts WHERE display_name IS NULL OR trim(display_name) = ''
+      - name: account_region_nonempty
+        sql: SELECT COUNT(*) FROM accounts WHERE region IS NULL OR trim(region) = ''
+      - name: account_segment_valid
+        sql: SELECT COUNT(*) FROM accounts WHERE segment NOT IN ('sme','mid','enterprise')
+      - name: account_status_valid
+        sql: SELECT COUNT(*) FROM accounts WHERE status NOT IN ('active','paused','pending')
+      - name: account_credit_nonnegative
+        sql: SELECT COUNT(*) FROM accounts WHERE credit_vnd < 0
+      - name: account_credit_ceiling
+        sql: SELECT COUNT(*) FROM accounts WHERE (segment='sme' AND credit_vnd > 400000000) OR (segment='mid' AND credit_vnd > 2000000000) OR (segment='enterprise' AND credit_vnd > 10000000000)
+  orders:
+    table: orders
+    checks:
+      - name: orders_not_empty
+        sql: SELECT COUNT(*) FROM orders
+        expect: at_least_one
+      - name: order_id_unique
+        sql: SELECT COUNT(*) FROM (SELECT id FROM orders GROUP BY id HAVING COUNT(*) > 1)
+      - name: order_id_nonempty
+        sql: SELECT COUNT(*) FROM orders WHERE id IS NULL OR trim(id) = ''
+      - name: order_status_valid
+        sql: SELECT COUNT(*) FROM orders WHERE status NOT IN ('draft','confirmed','paid')
+      - name: order_amount_nonnegative
+        sql: SELECT COUNT(*) FROM orders WHERE amount_vnd < 0
+      - name: order_account_fk
+        sql: SELECT COUNT(*) FROM orders o LEFT JOIN accounts a ON o.account_id=a.id WHERE a.id IS NULL
+  credit_requests:
+    table: credit_requests
+    checks:
+      - name: credit_request_id_unique
+        sql: SELECT COUNT(*) FROM (SELECT id FROM credit_requests GROUP BY id HAVING COUNT(*) > 1)
+      - name: credit_request_status_valid
+        sql: SELECT COUNT(*) FROM credit_requests WHERE status NOT IN ('submitted','approved','rejected')
+      - name: credit_request_amount_positive
+        sql: SELECT COUNT(*) FROM credit_requests WHERE requested_vnd <= 0
+      - name: credit_request_idempotency_unique
+        sql: SELECT COUNT(*) FROM (SELECT idempotency_key FROM credit_requests GROUP BY idempotency_key HAVING COUNT(*) > 1)
+      - name: credit_request_account_fk
+        sql: SELECT COUNT(*) FROM credit_requests r LEFT JOIN accounts a ON r.account_id=a.id WHERE a.id IS NULL

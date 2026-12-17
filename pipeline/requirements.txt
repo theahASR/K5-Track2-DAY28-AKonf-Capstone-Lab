@@ -1,0 +1,12 @@
+fastapi==0.120.0
+uvicorn[standard]==0.38.0
+psycopg[binary]==3.2.10
+deltalake==1.2.1
+pyarrow==21.0.0
+duckdb==1.4.1
+kafka-python==2.2.15
+boto3==1.40.46
+PyYAML==6.0.3
+prometheus-client==0.23.1
+requests==2.32.5
+qdrant-client==1.15.1

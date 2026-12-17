@@ -20,7 +20,6 @@ services:
       AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?Run make init-env first}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     networks: [core-net]
     mem_limit: 1g
     healthcheck:
@@ -70,6 +69,18 @@ services:
     networks: [core-net]
     restart: "no"
     mem_limit: 128m
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?Run make init-env first}
+    volumes:
+      - qdrant-data:/qdrant/storage
+    ports:
+      - "127.0.0.1:28107:6333"
+    networks: [core-net]
+    mem_limit: 1g
 
   kafka:
     image: apache/kafka:3.9.1
@@ -149,6 +160,50 @@ services:
     networks: [core-net]
     restart: "no"
     mem_limit: 256m
+    volumes:
+      - ./data/generated:/data:rw
+
+  pipeline:
+    build:
+      context: ./pipeline
+    restart: unless-stopped
+    environment:
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN:?Run make init-env first}
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Run make init-env first}
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_DATABASE: capstone
+      PG_USER: ingest
+      PG_PASSWORD: ${INGEST_DB_PASSWORD:?Run make init-env first}
+      LITELLM_URL: http://litellm:4000
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Run make init-env first}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?Run make init-env first}
+      DOCUMENT_DIR: /data
+    volumes:
+      - ./data/generated:/data:ro
+    ports:
+      - "127.0.0.1:28116:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    networks: [core-net]
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
 
   register-cdc:
     build:
@@ -169,18 +224,82 @@ services:
     restart: "no"
     mem_limit: 128m
 
-  qdrant:
-    image: qdrant/qdrant:v1.20.3
+  airflow-init:
+    build:
+      context: ./airflow
+    entrypoint: ["/bin/bash", "-c"]
+    command: ["airflow db migrate && airflow users create --username admin --password \"$${AIRFLOW_ADMIN_PASSWORD}\" --firstname Day --lastname Admin --role Admin --email admin@local.test || true"]
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?Run make init-env first}@postgres:5432/airflow
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?Run make init-env first}
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET:?Run make init-env first}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?Run make init-env first}
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN:?Run make init-env first}
+      PIPELINE_URL: http://pipeline:8000
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [core-net]
+    restart: "no"
+    mem_limit: 512m
+
+  airflow-webserver:
+    build:
+      context: ./airflow
+    command: ["webserver"]
     restart: unless-stopped
     environment:
-      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?Run make init-env first}
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?Run make init-env first}@postgres:5432/airflow
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?Run make init-env first}
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET:?Run make init-env first}
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN:?Run make init-env first}
+      PIPELINE_URL: http://pipeline:8000
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
     volumes:
-      - qdrant-data:/qdrant/storage
+      - ./airflow/dags:/opt/airflow/dags:ro
     ports:
-      - "127.0.0.1:28107:6333"
+      - "127.0.0.1:28102:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
     networks: [core-net]
-    mem_limit: 1g
-    # Qdrant's minimal image does not include curl; probe it from the host/test harness.
+    mem_limit: 900m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  airflow-scheduler:
+    build:
+      context: ./airflow
+    command: ["scheduler"]
+    restart: unless-stopped
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?Run make init-env first}@postgres:5432/airflow
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?Run make init-env first}
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET:?Run make init-env first}
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN:?Run make init-env first}
+      PIPELINE_URL: http://pipeline:8000
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    networks: [core-net]
+    mem_limit: 900m
 
   vllm-embedding:
     image: vllm/vllm-openai-cpu:v0.35.0
@@ -247,6 +366,7 @@ networks:
     internal: true
 
 volumes:
+  fixture-data:
   postgres-data:
   minio-data:
   qdrant-data:
