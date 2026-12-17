@@ -2,7 +2,7 @@ PYTHON ?= python
 .DEFAULT_GOAL := help
 COMPOSE ?= docker compose
 
-.PHONY: help init-env models up test verify stop status cp1-test seed load-data register-cdc migrate cp2-test cp3-test cp3-unit-test cp4-unit-test cp4-test
+.PHONY: help init-env models up test verify stop status cp1-test seed load-data register-cdc migrate cp2-test cp3-test cp3-unit-test cp4-unit-test cp4-test cp5-unit-test cp5-test
 
 help:
 	@$(PYTHON) scripts/make_help.py
@@ -45,6 +45,12 @@ cp4-unit-test:
 
 cp4-test:
 	@$(PYTHON) -c "import os,subprocess; e=os.environ.copy(); e['RUN_MCP_INTEGRATION']='1'; raise SystemExit(subprocess.call([r'$(PYTHON)','-m','unittest','discover','-s','tests','-p','test_mcp_integration.py','-v'],env=e))"
+
+cp5-unit-test:
+	@$(PYTHON) -m unittest discover -s tests -p 'test_agent_unit.py' -v
+
+cp5-test:
+	@$(PYTHON) -c "import os,subprocess; e=os.environ.copy(); e['RUN_AGENT_INTEGRATION']='1'; raise SystemExit(subprocess.call([r'$(PYTHON)','-m','unittest','discover','-s','tests','-p','test_agent_integration.py','-v'],env=e))"
 
 verify:
 	@$(PYTHON) scripts/verify.py

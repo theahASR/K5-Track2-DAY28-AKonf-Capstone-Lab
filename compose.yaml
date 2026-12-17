@@ -467,6 +467,71 @@ services:
       timeout: 5s
       retries: 10
 
+  agent-api:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Run make init-env first}
+      ANALYST_PASSWORD: ${ANALYST_PASSWORD:?Run make init-env first}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:?Run make init-env first}
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_DATABASE: agent
+      PG_USER: agent_state
+      PG_PASSWORD: ${AGENT_DB_PASSWORD:?Run make init-env first}
+      LITELLM_URL: http://litellm:4000
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Run make init-env first}
+      SANDBOX_URL: http://sandbox-runner:8000
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:?Run make init-env first}
+      A2A_TOKEN: ${A2A_TOKEN:?Run make init-env first}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: http://langfuse-web:3000
+    ports:
+      - "127.0.0.1:28101:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mcp-data:
+        condition: service_healthy
+      mcp-knowledge:
+        condition: service_healthy
+      mcp-actions:
+        condition: service_healthy
+    networks: [core-net]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  sandbox-runner:
+    build:
+      context: .
+      dockerfile: sandbox/Dockerfile
+    restart: unless-stopped
+    environment:
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:?Run make init-env first}
+      SANDBOX_IMAGE: python:3.12-slim
+      SANDBOX_TIMEOUT: 10
+      SANDBOX_MEMORY: 128m
+      SANDBOX_CPUS: 0.5
+      SANDBOX_PIDS: 64
+      DOCKER_HOST: unix:///var/run/docker.sock
+    volumes:
+      - //var/run/docker.sock:/var/run/docker.sock
+    networks: [core-net]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 networks:
   core-net:
     name: vin-day28-core

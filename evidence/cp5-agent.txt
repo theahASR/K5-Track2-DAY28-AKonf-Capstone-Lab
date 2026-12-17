@@ -1,0 +1,25 @@
+CP5 verification — 2026-12-17
+
+STATUS: PARTIAL — agent-api and sandbox-runner are implemented and healthy; model-dependent chat/HITL/memory tests are blocked by no provider configuration in `.llm.env` and LiteLLM service not running.
+
+Implemented:
+- FastAPI agent API with analyst/viewer login, HS256 user JWT, chat/resume/thread/tools endpoints, per-user thread namespaces.
+- LangChain `create_react_agent` / LangGraph Postgres checkpoint saver setup.
+- MCP tools, role-filtered tool availability, explicit denial messages, A2A research tool.
+- System prompt includes Vietnamese-only, source-of-truth/gold_version, human approval, idempotency, tool error honesty and prompt-injection rules.
+- HITL tool calls LangGraph interrupt before MCP write; only analyst/admin can resume; deterministic SHA-256 idempotency key based on user/thread/intent.
+- Sandbox FastAPI runner creates disposable Python container with network none, root filesystem read-only, cap_drop ALL, no-new-privileges, uid 65534, pids/memory/CPU limits, tmpfs noexec, timeout and output truncation. Runner uses runc unless Docker daemon advertises runsc.
+- Langfuse ingestion event integration is conditionally enabled when project keys exist; no trace keys configured in local `.env`.
+
+Verified:
+- Agent-api image builds; service is healthy on 127.0.0.1:28101.
+- Sandbox-runner image builds and service is healthy on the Compose network.
+- Login endpoint returned analyst and viewer roles using locally generated passwords.
+- Unit tests: `python -m unittest discover -s tests -p 'test_agent_unit.py' -v`: 4 passed.
+- Pipeline/MCP unit tests remained passing.
+
+Not yet verified:
+- No LLM provider key/model in `.llm.env` and no local embedding model, so agent chat returns a controlled provider-not-ready result and MCP bridge via LiteLLM isn't running.
+- Full approval interrupt/resume, post-restart conversation memory and 10 acceptance cases are not tested with a live tool-calling model.
+- Sandbox runtime probe/run not yet integration-tested; Docker Desktop uses runc, and mounted docker.sock is a documented host-control risk.
+- Langfuse trace ingestion not tested because Langfuse service/project credentials are not configured.
