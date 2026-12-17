@@ -38,7 +38,8 @@ def main() -> None:
         raise SystemExit(validation.returncode)
 
     run("docker", "compose", "run", "--rm", "data-loader")
-    run("docker", "compose", "up", "-d", "postgres", "minio", "minio-init", "qdrant", "kafka", "connect", "register-cdc", "pipeline")
+    run("docker", "compose", "up", "-d", "postgres", "minio", "minio-init", "qdrant", "kafka", "connect", "register-cdc", "pipeline", "mcp-data", "mcp-knowledge", "mcp-actions", "research-agent")
+    run(sys.executable, "scripts/apply_migrations.py")
     model_path = ROOT / "models" / "paraphrase-multilingual-MiniLM-L12-v2" / "model.safetensors"
     if model_path.exists():
         run("docker", "compose", "up", "-d", "vllm-embedding")
@@ -51,7 +52,7 @@ def main() -> None:
         print("Embedding model is not present; core data services started. Run `make models`, then `make up`.")
 
     deadline = time.monotonic() + 1200
-    required = {"postgres", "minio", "qdrant", "kafka", "connect", "pipeline"}
+    required = {"postgres", "minio", "qdrant", "kafka", "connect", "pipeline", "mcp-data", "mcp-knowledge", "mcp-actions", "research-agent"}
     if model_path.exists():
         required.add("vllm-embedding")
         llm = load_values(ROOT / ".llm.env")

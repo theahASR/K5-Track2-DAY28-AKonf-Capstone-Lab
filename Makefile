@@ -2,7 +2,7 @@ PYTHON ?= python
 .DEFAULT_GOAL := help
 COMPOSE ?= docker compose
 
-.PHONY: help init-env models up test verify stop status cp1-test seed load-data register-cdc cp2-test cp3-test cp3-unit-test
+.PHONY: help init-env models up test verify stop status cp1-test seed load-data register-cdc migrate cp2-test cp3-test cp3-unit-test cp4-unit-test cp4-test
 
 help:
 	@$(PYTHON) scripts/make_help.py
@@ -31,11 +31,20 @@ load-data: seed
 register-cdc:
 	@$(COMPOSE) run --rm register-cdc
 
+migrate:
+	@$(PYTHON) scripts/apply_migrations.py
+
 cp2-test:
 	@$(PYTHON) -c "import os,subprocess; e=os.environ.copy(); e['RUN_INTEGRATION']='1'; raise SystemExit(subprocess.call([r'$(PYTHON)','-m','unittest','discover','-s','tests','-p','test_cdc.py','-v'],env=e))"
 
 cp3-unit-test:
 	@$(PYTHON) -m unittest discover -s tests -p 'test_pipeline_unit.py' -v
+
+cp4-unit-test:
+	@$(PYTHON) -m unittest discover -s tests -p 'test_mcp_unit.py' -v
+
+cp4-test:
+	@$(PYTHON) -c "import os,subprocess; e=os.environ.copy(); e['RUN_MCP_INTEGRATION']='1'; raise SystemExit(subprocess.call([r'$(PYTHON)','-m','unittest','discover','-s','tests','-p','test_mcp_integration.py','-v'],env=e))"
 
 verify:
 	@$(PYTHON) scripts/verify.py

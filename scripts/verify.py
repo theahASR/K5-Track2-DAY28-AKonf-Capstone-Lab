@@ -53,6 +53,12 @@ def main() -> int:
         checks.append(("connect-health", status == 200 and "postgres-crm-erp" in connectors))
     except Exception:
         checks.append(("connect-health", False))
+    for port, name in ((28112, "mcp-data"), (28113, "mcp-knowledge"), (28114, "mcp-actions"), (28111, "research-agent")):
+        try:
+            status, _ = get(f"http://127.0.0.1:{port}/health")
+            checks.append((f"{name}-health", status == 200))
+        except Exception:
+            checks.append((f"{name}-health", False))
     for name, passed in checks:
         print(f"{'PASS' if passed else 'FAIL'} {name}")
     print(f"{sum(ok for _, ok in checks)}/{len(checks)} checks passed")

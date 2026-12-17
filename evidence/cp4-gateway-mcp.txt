@@ -1,0 +1,28 @@
+CP4 verification — 2026-12-17
+
+STATUS: PARTIAL — three MCP servers and A2A research-agent are implemented and healthy; direct MCP auth/RBAC and idempotent write checks passed. LiteLLM gateway integration is not running because model/embedding prerequisites are not configured.
+
+Implemented:
+- HS256 JWT utility verifies fixed algorithm, issuer `vin-day28`, required `sub/role/iat/exp`, known role; MCP handlers independently verify each bearer.
+- MCP data tools: describe_dataset, read_crm, read_erp, query_gold, get_lineage.
+- MCP knowledge tools: search_documents, get_document. Qdrant requests filter min_role in the vector/scroll query using caller role.
+- MCP actions: create_credit_request, bounded parameters, deterministic R-ID, unique idempotency key, conflict comparison, 403 viewer and repeat-safe replay.
+- Three FastAPI streamable-HTTP MCP server endpoints, tool metadata/docstrings, metrics.
+- LiteLLM MCP gateway aliases configured in `litellm/config.yaml`, each forwards user Authorization header using per-server header forwarding.
+- Research agent A2A-style JSON-RPC endpoint, public agent card, authenticated tasks, 120s research JWT, source artifacts/citations, failure completion.
+- Postgres migration grants agent_app schema USAGE/select/insert needed by MCP server.
+
+Verified:
+- MCP and research images built; all 4 services report healthy.
+- `python -m unittest discover -s tests -p 'test_mcp_unit.py' -v`: 4 passed.
+- Live `tools/list`: data server returned 5 tools, knowledge 2, actions 1.
+- Direct viewer `read_erp` returned MCP tool error 403.
+- Direct analyst `create_credit_request` created R-6166249; same key replay returned same R-ID, `created=false`, `idempotent_replay=true`.
+- `python scripts/apply_migrations.py` successfully granted app schema permissions; MCP actions authenticated to Postgres.
+- Research agent card returned publicly (HTTP 200).
+
+Not yet verified:
+- LiteLLM image/service unavailable because no embedding model/provider key; cannot test unified `/mcp`, header pass-through via proxy, or virtual key.
+- Research task LLM synthesis not testable without LiteLLM provider, though task server is healthy.
+- Knowledge search needs Qdrant document collection; semantic embedding pending CP3/CP1 model/provider prerequisites.
+- Full hidden acceptance remains incomplete.
