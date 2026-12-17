@@ -1,0 +1,2 @@
+-- This file intentionally contains no SQL. The init script in 001-core.sh
+-- creates roles, databases, schemas, grants, and publication in one ordered run.

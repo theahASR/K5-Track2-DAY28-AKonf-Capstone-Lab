@@ -34,3 +34,9 @@ Prometheus + Grafana (SLO) ; Langfuse (+ClickHouse, Redis) trace
 ## Quy trình làm việc
 
 Một người tạo repo công khai của nhóm từ repo này (Use this template / fork), mời các bạn còn lại. Mỗi vai một nhánh, hợp nhất bằng Pull Request có review chéo (lịch sử commit là bằng chứng đóng góp). Điền [TEAM.md](TEAM.md). Không commit bí mật (`.env`, khóa mô hình): repo công khai, lộ khóa là bị trừ điểm nặng và khóa bị thu hồi.
+
+## Trạng thái triển khai trong repo này
+
+Phần mềm được bổ sung theo thứ tự checkpoint CP1–CP7 trong [guides/PHASES.md](guides/PHASES.md), và mỗi CP có commit riêng. Chạy `make init-env` để sinh cấu hình bí mật chỉ trên máy cá nhân, sau đó nhập khóa/mô hình của nhóm vào `.llm.env`. Không commit hai tệp này. `make up` khởi động các dịch vụ đã sẵn sàng theo từng chặng; `make cp1-test` kiểm tra CP1, `make verify` kiểm tra cấu hình và dịch vụ, `make test` chạy bộ kiểm thử.
+
+Trên Windows cần cài GNU Make (ví dụ qua winget/choco) hoặc gọi script Python tương ứng trực tiếp. Docker Desktop nên cấp ít nhất 12 GiB RAM như hướng dẫn; nếu máy hạn chế, dùng profile theo [guides/00-SETUP-LAPTOP.md](guides/00-SETUP-LAPTOP.md). Bằng chứng trong `evidence/` phải là kết quả đo/chạy thật, không dùng mẫu giả.

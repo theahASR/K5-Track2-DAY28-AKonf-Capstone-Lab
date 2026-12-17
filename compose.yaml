@@ -1,0 +1,154 @@
+name: vin-day28
+
+services:
+  postgres:
+    build:
+      context: ./postgres
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?Run make init-env first}
+      POSTGRES_DB: postgres
+      CDC_PASSWORD: ${CDC_PASSWORD:?Run make init-env first}
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD:?Run make init-env first}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Run make init-env first}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?Run make init-env first}
+      LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD:?Run make init-env first}
+      LANGFUSE_DB_PASSWORD: ${LANGFUSE_DB_PASSWORD:?Run make init-env first}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?Run make init-env first}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [core-net]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  minio:
+    image: bitnamilegacy/minio:2025.4.8
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Run make init-env first}
+      MINIO_DATA_DIR: /bitnami/minio/data
+      MINIO_DISTRIBUTED_MODE_ENABLED: "no"
+      MINIO_SKIP_CLIENT: "yes"
+    volumes:
+      - minio-data:/bitnami/minio/data
+    ports:
+      - "127.0.0.1:28103:9000"
+      - "127.0.0.1:28104:9001"
+    networks: [core-net]
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  minio-init:
+    image: bitnamilegacy/minio-client:2025.4.8
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mc alias set local http://minio:9000 minioadmin "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing local/lake
+        mc mb --ignore-existing local/artifacts
+        mc mb --ignore-existing local/langfuse
+    environment:
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Run make init-env first}
+    networks: [core-net]
+    restart: "no"
+    mem_limit: 128m
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?Run make init-env first}
+    volumes:
+      - qdrant-data:/qdrant/storage
+    ports:
+      - "127.0.0.1:28107:6333"
+    networks: [core-net]
+    mem_limit: 1g
+    # Qdrant's minimal image does not include curl; probe it from the host/test harness.
+
+  vllm-embedding:
+    image: vllm/vllm-openai-cpu:v0.35.0
+    restart: unless-stopped
+    command:
+      - --model
+      - /model
+      - --served-model-name
+      - embed
+      - --runner
+      - pooling
+      - --max-model-len
+      - "512"
+      - --trust-remote-code
+      - --dtype
+      - float32
+    volumes:
+      - ./models/paraphrase-multilingual-MiniLM-L12-v2:/model:ro
+    networks: [models-net]
+    mem_limit: 5g
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      interval: 20s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.111.0
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+    env_file:
+      - path: ./.llm.env
+        required: false
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Run make init-env first}
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD:?Run make init-env first}@postgres:5432/litellm
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?Run make init-env first}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    ports:
+      - "127.0.0.1:28108:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      vllm-embedding:
+        condition: service_healthy
+    networks: [core-net, models-net]
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+networks:
+  core-net:
+    name: vin-day28-core
+  models-net:
+    name: vin-day28-models
+    internal: true
+
+volumes:
+  postgres-data:
+  minio-data:
+  qdrant-data:

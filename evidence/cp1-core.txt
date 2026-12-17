@@ -1,0 +1,26 @@
+CP1 preflight — 2026-12-17
+
+STATUS: PARTIAL — local core checks passed; CP1 is not complete.
+
+Environment:
+- Windows Docker Desktop, Docker CLI 28.5.1, Compose v2.40.0-desktop.1, Python 3.13.9.
+- Docker daemon memory: 8,208,478,208 bytes (~7.65 GiB), below the >=12 GiB guidance.
+- GNU Make is not installed (the Makefile is present; targets can be run via GNU Make after installation).
+- No provider LLM_API_KEY / LLM_MODEL in .llm.env.
+- Embedding model files are not downloaded; vLLM and LiteLLM have not been started.
+
+Real checks run:
+- `docker compose config --quiet`: PASS.
+- `docker compose up -d postgres qdrant`: PASS.
+- Postgres health / `pg_isready`: PASS.
+- pgvector extension version 1.0.0: PASS.
+- CRM/ERP/serving tables exist: 4 tables.
+- Publication `day28_publication`: PASS.
+- Qdrant without API key rejected with HTTP 401; with generated local API key returned HTTP 200: PASS.
+- MinIO legacy image `bitnamilegacy/minio:2025.4.8` started healthy; init logs confirm buckets lake, artifacts, langfuse: PASS.
+
+Not yet run:
+- LiteLLM health/auth, model chat, embedding dimension=384, spend, and metrics.
+- Full CP1 is consequently NOT passed. Rerun `make models`, configure a provider key/model in local `.llm.env`, `make up`, then `make cp1-test`.
+
+Local `.env` and `.llm.env` are gitignored; no secret value is included here. The initial attempt to use upstream Quay MinIO image returned HTTP 401 from the registry in this environment, so the Compose image was switched to Bitnami's archived MinIO distribution. Windows uses runc; gVisor isn't supported here.
