@@ -1,0 +1,16 @@
+CP2 verification — 2026-12-17
+
+STATUS: PASSED for the CP2 acceptance criteria locally exercised.
+
+Verified with the real Docker/Postgres/Kafka/Debezium services:
+- Generator default counts: accounts=200, orders=2000, credit_requests=300, documents=40; deterministic SHA-256 by seed.
+- `python -m unittest discover -s tests -p 'test_seed.py' -v`: 3 passed (repeatability/counts, segment caps, poison and analyst policy).
+- `docker compose build data-loader register-cdc`: passed.
+- `docker compose run --rm data-loader`: loaded 200 accounts, 2,000 orders, 300 requests; SQL count verification matched.
+- Kafka KRaft and Debezium Connect containers became healthy.
+- `register-cdc` registered `postgres-crm-erp`; status API showed connector state RUNNING and task state RUNNING.
+- Kafka topic list contained `vin.crm.accounts`, `vin.erp.orders`, and `vin.erp.credit_requests`.
+- Snapshot: consuming `vin.crm.accounts` returned C-1001 with op=r and snapshot=first.
+- CDC: updated C-1001 credit_vnd from 108,000,000 to 109,000,000 in Postgres; topic emitted op=u with credit_vnd=109000000 and snapshot=false.
+
+Note: Docker daemon is still configured with ~7.65 GiB, below the recommended 12 GiB. CP2 passed despite that; the full 22-container stack still needs more memory. Seed operation is repeatable by generated IDs; loader replaces fixture-owned IDs transactionally. No credentials or real provider key are recorded in this file.

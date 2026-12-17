@@ -37,7 +37,7 @@ def main() -> None:
     if validation.returncode:
         raise SystemExit(validation.returncode)
 
-    run("docker", "compose", "up", "-d", "postgres", "minio", "minio-init", "qdrant")
+    run("docker", "compose", "up", "-d", "postgres", "minio", "minio-init", "qdrant", "kafka", "connect", "register-cdc")
     model_path = ROOT / "models" / "paraphrase-multilingual-MiniLM-L12-v2" / "model.safetensors"
     if model_path.exists():
         run("docker", "compose", "up", "-d", "vllm-embedding")
@@ -50,7 +50,7 @@ def main() -> None:
         print("Embedding model is not present; core data services started. Run `make models`, then `make up`.")
 
     deadline = time.monotonic() + 1200
-    required = {"postgres", "minio", "qdrant"}
+    required = {"postgres", "minio", "qdrant", "kafka", "connect"}
     if model_path.exists():
         required.add("vllm-embedding")
         llm = load_values(ROOT / ".llm.env")
@@ -65,7 +65,7 @@ def main() -> None:
             check=False,
         )
         if inspect.returncode == 0 and required.issubset(inspect.stdout.splitlines()):
-            print("Core services are running. Use `make cp1-test` to verify readiness.")
+            print("Core services are running. Use `make cp1-test` to verify CP1 and `make verify` for deeper checks.")
             return
         time.sleep(5)
     run("docker", "compose", "ps", check=False)

@@ -71,6 +71,104 @@ services:
     restart: "no"
     mem_limit: 128m
 
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks: [core-net]
+    mem_limit: 1200m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  connect:
+    image: quay.io/debezium/connect:3.2.0.Final
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: connect-configs
+      OFFSET_STORAGE_TOPIC: connect-offsets
+      STATUS_STORAGE_TOPIC: connect-status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      REST_ADVERTISED_HOST_NAME: connect
+      REST_PORT: 8083
+      ENABLE_DEBEZIUM_SCRIPTING: "false"
+    ports:
+      - "127.0.0.1:28115:8083"
+    networks: [core-net]
+    mem_limit: 1300m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8083/connectors >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  data-loader:
+    build:
+      context: ./data
+    environment:
+      DATA_SEED: ${DATA_SEED:-28028}
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_DATABASE: capstone
+      PG_USER: postgres
+      PG_PASSWORD: ${PG_ADMIN_PASSWORD:?Run make init-env first}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [core-net]
+    restart: "no"
+    mem_limit: 256m
+
+  register-cdc:
+    build:
+      context: ./cdc
+    depends_on:
+      connect:
+        condition: service_healthy
+      data-loader:
+        condition: service_completed_successfully
+    environment:
+      CONNECT_URL: http://connect:8083
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_DATABASE: capstone
+      PG_USER: cdc
+      PG_PASSWORD: ${CDC_PASSWORD:?Run make init-env first}
+    networks: [core-net]
+    restart: "no"
+    mem_limit: 128m
+
   qdrant:
     image: qdrant/qdrant:v1.20.3
     restart: unless-stopped
@@ -152,3 +250,4 @@ volumes:
   postgres-data:
   minio-data:
   qdrant-data:
+  kafka-data:

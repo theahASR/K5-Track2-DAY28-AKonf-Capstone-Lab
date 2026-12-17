@@ -19,6 +19,18 @@ up:
 cp1-test:
 	@$(PYTHON) tests/cp1_core.py
 
+seed:
+	@$(PYTHON) data/generate.py
+
+load-data: seed
+	@$(PYTHON) data/load.py
+
+register-cdc:
+	@$(COMPOSE) run --rm register-cdc
+
+cp2-test:
+	@RUN_INTEGRATION=1 $(PYTHON) -m unittest discover -s tests -p 'test_cdc.py' -v
+
 verify:
 	@$(PYTHON) tests/verify.py
 
